@@ -60,11 +60,23 @@ jobs:
       - name: Render
         if: steps.mode.outputs.mode == 'day'
         run: |
-          ./pixlet render palisades_snow.star \
-            slush="$SLUSH_LINE" \
-            show_roads="$SHOW_ROADS" \
-            frame_seconds="$FRAME_SECONDS" \
-            -o snow.webp
+          # A slow data source (usually USDA SNOTEL) makes Pixlet fail outright, so fall back
+          # in steps instead of skipping the update: full -> without SNOTEL -> without SNOTEL or roads.
+          render() {
+            ./pixlet render palisades_snow.star \
+              slush="$SLUSH_LINE" \
+              frame_seconds="$FRAME_SECONDS" \
+              "$@" \
+              -o snow.webp
+          }
+          if render show_roads="$SHOW_ROADS"; then
+            echo "Rendered with all data."
+          elif render show_roads="$SHOW_ROADS" snotel=false; then
+            echo "::warning::USDA SNOTEL didn't respond; rendered without observed snow and temps."
+          else
+            echo "::warning::Rendering without SNOTEL and chain controls."
+            render show_roads=false snotel=false
+          fi
 
       - name: Update Tidbyt
         env:
