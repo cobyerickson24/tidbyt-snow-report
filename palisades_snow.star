@@ -474,7 +474,9 @@ def main(config):
         return render.Root(child = frame_error("NO FORECAST"))
 
     days, cur = build_days(nws, now)
-    obs = snotel_stats(fetch_snotel(now), now)
+    # snotel=false skips USDA (the workflow retries this way when USDA times out)
+    use_snotel = config.bool("snotel", True)
+    obs = snotel_stats(fetch_snotel(now) if use_snotel else None, now)
 
     frames = [
         frame_now(days[0], cur, obs, slush),
