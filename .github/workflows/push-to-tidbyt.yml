@@ -2,11 +2,16 @@ name: Push to Tidbyt
 
 on:
   schedule:
-    - cron: "*/30 * * * *" # every 30 min (GitHub may start runs a few minutes late)
-    # Extra runs at :45 so the app leaves at 8:45pm and returns at 7:45am Pacific.
-    # Cron is UTC, so each covers both PST and PDT (the off-hour run is harmless).
-    - cron: "45 3,4 * * *"   # 8:45pm Pacific
-    - cron: "45 14,15 * * *" # 7:45am Pacific
+    # GitHub drops scheduled runs when it's busy, mostly ones on :00 and :30,
+    # so these use quieter minutes, and the on/off times get a burst of runs:
+    # any one of them landing is enough.
+    - cron: "13,43 * * * *"               # every 30 min
+    # Cron is UTC, so each burst lists the hours for both PST and PDT.
+    # Runs that land outside the window just do a normal update or stay off.
+    - cron: "47,57 3,4 * * *"             # off: 8:47, 8:57pm Pacific
+    - cron: "7,17,27,37,47,57 4,5 * * *"  # off: 9:07-9:57pm Pacific
+    - cron: "47,57 14,15 * * *"           # on: 7:47, 7:57am Pacific
+    - cron: "7,17 15,16 * * *"            # on: 8:07, 8:17am Pacific
   workflow_dispatch: # "Run workflow" button for manual refreshes
     inputs:
       mode:
