@@ -15,6 +15,7 @@ load("schema.star", "schema")
 load("time.star", "time")
 
 TZ = "America/Los_Angeles"
+LIFTS_CLOSE = 16  # local hour; after this the Now screen gives tomorrow's call
 NWS_GRID = "https://api.weather.gov/gridpoints/STO/89,87"
 SNOTEL = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data"
 CALTRANS = "https://cwwp2.dot.ca.gov/data/d3/cc/ccStatusD03.json"
@@ -304,7 +305,7 @@ def snotel_stats(series, now):
 def first_hour_at(day_hours, threshold):
     for (t, f) in day_hours:
         if f >= threshold:
-            return hour_label(t)
+            return t
     return None
 
 def temp_color(t, slush):
@@ -316,7 +317,8 @@ def temp_color(t, slush):
         return WHITE
     return BLUE
 
-def surface_call(today, cur, obs, slush):
+def surface_call(today, cur, obs, slush, now = None):
+    """now: when given, a time that has already passed reads NOW instead of the hour."""
     hi = today["hi"]
     if hi == None:
         hi = cur["temp"] or 32
@@ -334,17 +336,39 @@ def surface_call(today, cur, obs, slush):
     slush_eff = slush - 3 if night_lo > 32 else slush
     if hi >= slush_eff:
         when = first_hour_at(today["hours"], slush_eff - 4)
-        return ("SLUSHY BY %s" % when if when else "SLUSHY PM", AMBER)
+        if when == None:
+            return ("SLUSHY PM", AMBER)
+        if now != None and when <= now:
+            return ("SLUSHY NOW", AMBER)
+        return ("SLUSHY BY %s" % hour_label(when), AMBER)
     if hi >= 38:
         if night_lo <= 30:
             when = first_hour_at(today["hours"], 34)
-            return ("SOFTENS %s" % when if when else "SOFTENS PM", WHITE)
+            if when == None:
+                return ("SOFTENS PM", WHITE)
+            if now != None and when <= now:
+                return ("SOFT NOW", WHITE)
+            return ("SOFTENS %s" % hour_label(when), WHITE)
         return ("SOFT ALL DAY", WHITE)
     if night_lo < 30 and yest_hi >= 38:
         return ("FIRM AM" if hi >= 34 else "FIRM ALL DAY", WHITE)
     if obs["new48"] >= 3:
         return ("FRESH %d\" 48H" % obs["new48"], BLUE)
     return ("PACKED", WHITE)
+
+def tomorrow_call(today, tmrw, slush):
+    """Tomorrow's call from the forecast, prefixed with the day: SAT FIRM AM, SAT POWDER 8"."""
+    snow = rnd(tmrw["snow"])
+    if snow >= 3:
+        call, color = ("POWDER %d\"" % snow, BLUE)
+    else:
+        cur = {"temp": None, "snow_rate": 0}
+        obs = {"new24": 0, "new48": 0, "yest_hi": today["hi"], "night_lo": tmrw["lo"]}
+        call, color = surface_call(tmrw, cur, obs, slush)
+
+        # "SAT SLUSHY BY 12P" is wider than the screen
+        call = call.replace("SLUSHY BY ", "SLUSHY ")
+    return ("%s %s" % (tmrw["name"], call), color)
 
 def best_day_index(days, slush, threshold):
     snows = [d["snow"] for d in days]
@@ -367,7 +391,8 @@ def best_day_index(days, slush, threshold):
 
 # ---------- frames ----------
 
-def frame_now(today, cur, obs, slush):
+def frame_now(days, cur, obs, slush, now):
+    today = days[0]
     t = rnd(cur["temp"]) if cur["temp"] != None else None
     items = header("NOW")
     if t != None:
@@ -403,7 +428,10 @@ def frame_now(today, cur, obs, slush):
         items += temp_items(40, 17, rnd(lo), temp_color(lo, slush))
 
     # Slush warnings stay amber; every other call uses the same white as the H/L labels
-    call, color = surface_call(today, cur, obs, slush)
+    if int(now.in_location(TZ).format("15")) >= LIFTS_CLOSE:
+        call, color = tomorrow_call(today, days[1], slush)
+    else:
+        call, color = surface_call(today, cur, obs, slush, now)
     # Centered across the full width, rounding right like the main temp
     items.append(at((64 - small_w(call) + 1) // 2, 26, txt(call, AMBER if color == AMBER else GRAY)))
     return canvas(items)
@@ -479,7 +507,7 @@ def main(config):
     obs = snotel_stats(fetch_snotel(now) if use_snotel else None, now)
 
     frames = [
-        frame_now(days[0], cur, obs, slush),
+        frame_now(days, cur, obs, slush, now),
         frame_four_day(days, slush, threshold),
     ]
     if show_roads:
