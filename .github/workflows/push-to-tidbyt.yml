@@ -10,8 +10,7 @@ on:
     # Runs that land outside the window just do a normal update or stay off.
     - cron: "47,57 3,4 * * *"             # off: 8:47, 8:57pm Pacific
     - cron: "7,17,27,37,47,57 4,5 * * *"  # off: 9:07-9:57pm Pacific
-    - cron: "47,57 14,15 * * *"           # on: 7:47, 7:57am Pacific
-    - cron: "7,17 15,16 * * *"            # on: 8:07, 8:17am Pacific
+    - cron: "25,35,45,55 14,15 * * *"     # on: 7:25-7:55am Pacific
   workflow_dispatch: # "Run workflow" button for manual refreshes
     inputs:
       mode:
@@ -37,7 +36,7 @@ jobs:
       # Quiet hours (Pacific time, 24h HHMM): the app is removed from both
       # Tidbyts so the night clock has the screen to itself.
       QUIET_START: "2045"    # leaves 15 min before the night clock starts (9:00pm)
-      QUIET_END: "0745"      # returns 15 min after it ends (7:30am)
+      QUIET_END: "0725"      # back 5 min before it ends (7:30am), so there's no loading screen
     steps:
       - name: Day or night?
         id: mode
